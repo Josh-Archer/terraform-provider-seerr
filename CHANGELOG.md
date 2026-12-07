@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.11](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.10...v2.4.11) (2026-12-07)
+
+
+### Miscellaneous Chores
+
+* **deps:** bump the github-actions group with 3 updates ([#448](https://github.com/Josh-Archer/terraform-provider-seerr/issues/448)) ([95fbbdb](https://github.com/Josh-Archer/terraform-provider-seerr/commit/95fbbdbd548631fb6b9d2169d38357acb0ea8b6e))
+
 ## [2.4.10](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.9...v2.4.10) (2026-11-28)
 
 
