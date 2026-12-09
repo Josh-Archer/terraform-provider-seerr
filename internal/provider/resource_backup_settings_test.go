@@ -7,7 +7,9 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBackupSettingsApplyDecodedSettings(t *testing.T) {
@@ -98,5 +100,104 @@ func TestBackupSettingsRefreshState(t *testing.T) {
 	}
 	if got := data.StoragePath.ValueString(); got != "/var/lib/os/backups" {
 		t.Fatalf("expected storage_path /var/lib/os/backups, got %q", got)
+	}
+}
+
+func TestBackupSettingsResourceWriteLifecycle(t *testing.T) {
+	t.Parallel()
+	const endpoint = "/api/v1/settings/backups"
+	const createdJSON = `{"schedule":"0 2 * * *","retention":5,"storage_path":"/fixture/backups"}`
+	const updatedJSON = `{"schedule":"0 2 * * *","retention":8,"storage_path":"/fixture/backups"}`
+	res := NewBackupSettingsResource()
+	configureLifecycleHTTP(t, res,
+		lifecycleHTTPExchange{
+			method: http.MethodPost, uri: endpoint, status: http.StatusCreated,
+			requestBody: `{"schedule":"0 2 * * *"}`, responseBody: `{}`,
+		},
+		lifecycleHTTPExchange{method: http.MethodGet, uri: endpoint, status: http.StatusOK, responseBody: createdJSON},
+		lifecycleHTTPExchange{
+			method: http.MethodPost, uri: endpoint, status: http.StatusAccepted,
+			requestBody: `{"retention":8,"storage_path":"/fixture/backups"}`, responseBody: `{}`,
+		},
+		lifecycleHTTPExchange{method: http.MethodGet, uri: endpoint, status: http.StatusOK, responseBody: updatedJSON},
+	)
+
+	model := BackupSettingsModel{
+		ID: types.StringUnknown(), Schedule: types.StringValue("0 2 * * *"),
+		Retention: types.Int64Unknown(), StoragePath: types.StringNull(),
+		ResponseJSON: types.StringUnknown(), StatusCode: types.Int64Unknown(),
+	}
+	created := resource.CreateResponse{State: lifecycleTypedState(t, res)}
+	res.Create(t.Context(), resource.CreateRequest{Plan: lifecyclePlan(t, res, &model)}, &created)
+	requireNoErrors(t, created.Diagnostics)
+	want := BackupSettingsModel{
+		ID: types.StringValue("backups"), Schedule: types.StringValue("0 2 * * *"),
+		Retention: types.Int64Value(5), StoragePath: types.StringValue("/fixture/backups"),
+		ResponseJSON: types.StringValue(createdJSON), StatusCode: types.Int64Value(http.StatusOK),
+	}
+	require.Equal(t, want, decodeState[BackupSettingsModel](t, created.State))
+
+	model.ID = want.ID
+	model.Schedule = types.StringUnknown()
+	model.Retention = types.Int64Value(8)
+	model.StoragePath = want.StoragePath
+	updated := resource.UpdateResponse{State: created.State}
+	res.Update(t.Context(), resource.UpdateRequest{State: created.State, Plan: lifecyclePlan(t, res, &model)}, &updated)
+	requireNoErrors(t, updated.Diagnostics)
+	want.Retention = types.Int64Value(8)
+	want.ResponseJSON = types.StringValue(updatedJSON)
+	require.Equal(t, want, decodeState[BackupSettingsModel](t, updated.State))
+
+	// The singleton has no delete API. The fixture rejects any extra request.
+	var deleted resource.DeleteResponse
+	res.Delete(t.Context(), resource.DeleteRequest{State: updated.State}, &deleted)
+	requireNoErrors(t, deleted.Diagnostics)
+}
+
+func TestBackupSettingsResourceUpdateFailureKeepsState(t *testing.T) {
+	t.Parallel()
+	const endpoint = "/api/v1/settings/backups"
+	for _, tc := range []struct {
+		name           string
+		status         int
+		body           string
+		refreshStatus  int
+		refreshBody    string
+		wantDiagnostic string
+	}{
+		{
+			name: "write rejected", status: http.StatusBadRequest, body: `{"message":"invalid retention"}`,
+			wantDiagnostic: `Update Failed: status 400: {"message":"invalid retention"}`,
+		},
+		{
+			name: "malformed write response", status: http.StatusOK, body: `{`,
+			wantDiagnostic: "Update Failed: failed to decode response",
+		},
+		{
+			name: "refresh rejected", status: http.StatusOK, body: `{}`,
+			refreshStatus: http.StatusForbidden, refreshBody: `{"message":"denied"}`,
+			wantDiagnostic: `Update Failed: status 403: {"message":"denied"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := NewBackupSettingsResource()
+			exchanges := []lifecycleHTTPExchange{{
+				method: http.MethodPost, uri: endpoint, status: tc.status,
+				requestBody: `{"retention":8}`, responseBody: tc.body,
+			}}
+			if tc.refreshStatus != 0 {
+				exchanges = append(exchanges, lifecycleHTTPExchange{
+					method: http.MethodGet, uri: endpoint, status: tc.refreshStatus, responseBody: tc.refreshBody,
+				})
+			}
+			configureLifecycleHTTP(t, res, exchanges...)
+			prior := lifecycleState(t, res, &BackupSettingsModel{ID: types.StringValue("backups"), Retention: types.Int64Value(5)})
+			plan := lifecyclePlan(t, res, &BackupSettingsModel{ID: types.StringValue("backups"), Retention: types.Int64Value(8)})
+			resp := resource.UpdateResponse{State: prior}
+			res.Update(t.Context(), resource.UpdateRequest{State: prior, Plan: plan}, &resp)
+			require.True(t, resp.Diagnostics.HasError())
+			require.Contains(t, diagnosticsText(resp.Diagnostics), tc.wantDiagnostic)
+			require.True(t, resp.State.Raw.Equal(prior.Raw), "failed update changed state")
+		})
 	}
 }

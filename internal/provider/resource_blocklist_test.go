@@ -99,3 +99,95 @@ func TestBlocklistRefreshDoesNotRetryWithoutMediaType(t *testing.T) {
 	require.Error(t, r.refreshBlocklist(context.Background(), &data))
 	require.EqualValues(t, 1, atomic.LoadInt32(&calls))
 }
+
+func TestBlocklistResourceWriteLifecycle(t *testing.T) {
+	t.Parallel()
+	const itemURI = "/api/v1/blocklist/1042?mediaType=movie"
+	res := NewBlocklistResource()
+	configureLifecycleHTTP(t, res,
+		lifecycleHTTPExchange{
+			method: http.MethodPost, uri: "/api/v1/blocklist", status: http.StatusCreated,
+			requestBody: `{"tmdbId":1042,"mediaType":"movie","title":"Fixture title","user":7,"blocklistedTags":"fixture"}`,
+		},
+		lifecycleHTTPExchange{
+			method: http.MethodGet, uri: itemURI, status: http.StatusOK,
+			responseBody: `{"tmdbId":1042,"mediaType":"movie","title":"Fixture title","user":null,"blocklistedTags":"fixture","createdAt":"2026-01-01T00:00:00Z"}`,
+		},
+		lifecycleHTTPExchange{
+			method: http.MethodGet, uri: itemURI, status: http.StatusOK,
+			responseBody: `{"tmdbId":1042,"mediaType":"movie","title":"Renamed fixture","user":{"id":9},"createdAt":"2026-01-01T00:00:00Z"}`,
+		},
+		lifecycleHTTPExchange{method: http.MethodDelete, uri: itemURI, status: http.StatusNoContent},
+	)
+
+	model := BlocklistModel{
+		ID: types.StringUnknown(), TMDBID: types.Int64Value(1042), MediaType: types.StringValue("movie"),
+		Title: types.StringValue("Fixture title"), UserID: types.Int64Value(7),
+		BlocklistedTags: types.StringValue("fixture"), CreatedAt: types.StringUnknown(),
+	}
+	created := resource.CreateResponse{State: lifecycleTypedState(t, res)}
+	res.Create(t.Context(), resource.CreateRequest{Plan: lifecyclePlan(t, res, &model)}, &created)
+	requireNoErrors(t, created.Diagnostics)
+	model.ID = types.StringValue("movie:1042")
+	model.CreatedAt = types.StringValue("2026-01-01T00:00:00Z")
+	require.Equal(t, model, decodeState[BlocklistModel](t, created.State))
+
+	updated := resource.UpdateResponse{State: created.State}
+	res.Update(t.Context(), resource.UpdateRequest{State: created.State, Plan: lifecyclePlan(t, res, &model)}, &updated)
+	requireNoErrors(t, updated.Diagnostics)
+	model.Title = types.StringValue("Renamed fixture")
+	model.UserID = types.Int64Value(9)
+	model.BlocklistedTags = types.StringNull()
+	require.Equal(t, model, decodeState[BlocklistModel](t, updated.State))
+
+	var deleted resource.DeleteResponse
+	res.Delete(t.Context(), resource.DeleteRequest{State: updated.State}, &deleted)
+	requireNoErrors(t, deleted.Diagnostics)
+}
+
+func TestBlocklistResourceCreateConflict(t *testing.T) {
+	t.Parallel()
+	res := NewBlocklistResource()
+	configureLifecycleHTTP(t, res, lifecycleHTTPExchange{
+		method: http.MethodPost, uri: "/api/v1/blocklist", status: http.StatusConflict,
+		requestBody: `{"tmdbId":1042,"mediaType":"tv"}`, responseBody: `{"message":"already blocklisted"}`,
+	})
+	model := BlocklistModel{TMDBID: types.Int64Value(1042), MediaType: types.StringValue("tv"), Title: types.StringUnknown()}
+	initial := lifecycleTypedState(t, res)
+	resp := resource.CreateResponse{State: initial}
+	res.Create(t.Context(), resource.CreateRequest{Plan: lifecyclePlan(t, res, &model)}, &resp)
+	require.True(t, resp.Diagnostics.HasError())
+	require.Contains(t, diagnosticsText(resp.Diagnostics), `Create Failed: status 409: {"message":"already blocklisted"}`)
+	require.True(t, resp.State.Raw.Equal(initial.Raw), "failed create published state")
+}
+
+func TestBlocklistResourceDeleteStatus(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{name: "already absent", status: http.StatusNotFound},
+		{name: "forbidden", status: http.StatusForbidden, body: `{"message":"denied"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := NewBlocklistResource()
+			configureLifecycleHTTP(t, res, lifecycleHTTPExchange{
+				method: http.MethodDelete, uri: "/api/v1/blocklist/1042?mediaType=tv",
+				status: tc.status, responseBody: tc.body,
+			})
+			state := lifecycleState(t, res, &BlocklistModel{
+				ID: types.StringValue("tv:1042"), TMDBID: types.Int64Value(1042), MediaType: types.StringValue("tv"),
+			})
+			var resp resource.DeleteResponse
+			res.Delete(t.Context(), resource.DeleteRequest{State: state}, &resp)
+			if tc.status == http.StatusNotFound {
+				requireNoErrors(t, resp.Diagnostics)
+				return
+			}
+			require.True(t, resp.Diagnostics.HasError())
+			require.Contains(t, diagnosticsText(resp.Diagnostics), `Delete Failed: status 403: {"message":"denied"}`)
+		})
+	}
+}

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/stretchr/testify/assert"
 )
 
 // Lifecycle contract tests exercise import/refresh, null versus empty, external
@@ -78,6 +80,57 @@ func (ls *lifecycleServer) requireProviderKey(t *testing.T) {
 	if ls.badAPIKey {
 		t.Fatal("upstream request did not send the provider API key")
 	}
+}
+
+type lifecycleHTTPExchange struct {
+	method, uri, requestBody string
+	status                   int
+	responseBody             string
+}
+
+func configureLifecycleHTTP(t *testing.T, res resource.Resource, exchanges ...lifecycleHTTPExchange) {
+	t.Helper()
+	srv := newLifecycleServer(t, func(w http.ResponseWriter, r *http.Request, n int) {
+		if n > len(exchanges) {
+			t.Errorf("unexpected request %d: %s %s", n, r.Method, r.URL.RequestURI())
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		want := exchanges[n-1]
+		if !assert.Equal(t, want.method+" "+want.uri, r.Method+" "+r.URL.RequestURI()) {
+			http.Error(w, "unexpected method or URI", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if !assert.NoError(t, err) {
+			http.Error(w, "could not read request", http.StatusBadRequest)
+			return
+		}
+		if want.requestBody == "" {
+			assert.Empty(t, body)
+		} else {
+			assert.JSONEq(t, want.requestBody, string(body))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(want.status)
+		if want.responseBody != "" {
+			_, _ = io.WriteString(w, want.responseBody)
+		}
+	})
+	lifecycleConfigure(t, res, srv.client(0))
+	t.Cleanup(func() {
+		assert.Equal(t, len(exchanges), srv.Hits(), "upstream request count")
+		if len(exchanges) > 0 {
+			srv.requireProviderKey(t)
+		}
+	})
+}
+
+func lifecyclePlan(t *testing.T, res resource.Resource, model any) tfsdk.Plan {
+	t.Helper()
+	plan := tfsdk.Plan{Schema: lifecycleSchema(t, res)}
+	requireNoErrors(t, plan.Set(t.Context(), model))
+	return plan
 }
 
 func diagnosticsText(diags diag.Diagnostics) string {
