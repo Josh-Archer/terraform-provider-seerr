@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.12](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.11...v2.4.12) (2026-12-11)
+
+
+### Tests
+
+* cover blocklist and backup settings writes offline ([#450](https://github.com/Josh-Archer/terraform-provider-seerr/issues/450)) ([dd7157d](https://github.com/Josh-Archer/terraform-provider-seerr/commit/dd7157dd1daccfb3895eb748da3682400e964a43)), closes [#421](https://github.com/Josh-Archer/terraform-provider-seerr/issues/421)
+
 ## [2.4.11](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.10...v2.4.11) (2026-12-07)
 
 
