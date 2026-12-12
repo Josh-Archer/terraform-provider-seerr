@@ -206,6 +206,10 @@ func (c *APIClient) Request(ctx context.Context, method, path string, body strin
 	}
 	bodyBytes := []byte(body)
 	var lastErr error
+	// nextDelay is the single wait before the next attempt. The attempt that
+	// failed chooses it (Retry-After or linear backoff), so a retry never
+	// stacks a second backoff on top of the server-requested delay.
+	var nextDelay time.Duration
 
 	maxAttempts := c.maxRetries + 1
 	if maxAttempts < 1 {
@@ -214,7 +218,7 @@ func (c *APIClient) Request(ctx context.Context, method, path string, body strin
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		if attempt > 1 {
-			if err := sleepWithContext(ctx, c.retryBackoff*time.Duration(attempt-1)); err != nil {
+			if err := sleepWithContext(ctx, nextDelay); err != nil {
 				if lastErr != nil {
 					return nil, lastErr
 				}
@@ -243,6 +247,7 @@ func (c *APIClient) Request(ctx context.Context, method, path string, body strin
 		if err != nil {
 			lastErr = err
 			if retryableMethod && attempt < maxAttempts && isRetryableRequestError(ctx, err) {
+				nextDelay = c.retryBackoff * time.Duration(attempt)
 				continue
 			}
 			return nil, err
@@ -254,10 +259,7 @@ func (c *APIClient) Request(ctx context.Context, method, path string, body strin
 		}
 
 		if retryableMethod && attempt < maxAttempts && isRetryableStatusCode(res.StatusCode) {
-			delay := retryDelayForResponse(res, attempt, c.retryBackoff)
-			if err := sleepWithContext(ctx, delay); err != nil {
-				return nil, err
-			}
+			nextDelay = retryDelayForResponse(res, attempt, c.retryBackoff)
 			continue
 		}
 
@@ -303,8 +305,11 @@ func isRetryableStatusCode(code int) bool {
 	}
 }
 
+// retryDelayForResponse returns the wait before retrying a retryable status.
+// Retry-After is honored on 429 and 503 (RFC 9110 section 10.2.3) and capped
+// at maxRetryAfter; otherwise the wait is linear backoff.
 func retryDelayForResponse(res *http.Response, attempt int, backoff time.Duration) time.Duration {
-	if res.StatusCode == http.StatusTooManyRequests {
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusServiceUnavailable {
 		if delay := parseRetryAfter(res.Header.Get("Retry-After")); delay > 0 {
 			if delay > maxRetryAfter {
 				delay = maxRetryAfter
@@ -315,6 +320,9 @@ func retryDelayForResponse(res *http.Response, attempt int, backoff time.Duratio
 	return backoff * time.Duration(attempt)
 }
 
+// parseRetryAfter reads a Retry-After value as delay-seconds or an HTTP-date.
+// Values beyond maxRetryAfter are clamped so huge or infinite numbers cannot
+// overflow time.Duration.
 func parseRetryAfter(value string) time.Duration {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -323,11 +331,20 @@ func parseRetryAfter(value string) time.Duration {
 
 	// Try parsing as seconds first.
 	if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds >= 0 {
+		if seconds >= maxRetryAfter.Seconds() {
+			return maxRetryAfter
+		}
 		return time.Duration(seconds * float64(time.Second))
 	}
 
-	// Try parsing as HTTP-date (RFC 1123).
-	if t, err := time.Parse(time.RFC1123, value); err == nil {
+	// HTTP-date: IMF-fixdate, RFC 850, or asctime (net/http.ParseTime), plus
+	// RFC 1123 with a zone name other than GMT (e.g. "UTC"), which some
+	// proxies send.
+	t, err := http.ParseTime(value)
+	if err != nil {
+		t, err = time.Parse(time.RFC1123, value)
+	}
+	if err == nil {
 		delta := time.Until(t)
 		if delta < 0 {
 			delta = 0
