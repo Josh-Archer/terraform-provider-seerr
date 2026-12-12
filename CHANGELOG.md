@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.13](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.12...v2.4.13) (2026-12-12)
+
+
+### Bug Fixes
+
+* **client:** wait once per retry and honor Retry-After on 503 ([#454](https://github.com/Josh-Archer/terraform-provider-seerr/issues/454)) ([60080a8](https://github.com/Josh-Archer/terraform-provider-seerr/commit/60080a8ecab8f5234646f6d26a03357b5b2813a9))
+
 ## [2.4.12](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.11...v2.4.12) (2026-12-11)
 
 
