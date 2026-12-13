@@ -37,6 +37,25 @@ Jellyseerr's GitHub repository was consolidated into Seerr after `v2.7.3`. GitHu
 
 ---
 
+## Legacy Target Sunset
+
+Jellyseerr and Overseerr are legacy targets. Jellyseerr was consolidated into Seerr after `v2.7.3` and receives no further releases, and the provider's primary target is Seerr `v3.x`. Support for both ends in two steps. The criteria below are the published conditions for each step; meeting them does not trigger anything automatically, and each step is a maintainer decision recorded in a pull request that updates this page.
+
+**Throughout `v2.x`, both legacy targets stay supported.** No `2.x` release removes a legacy code path or a deprecated attribute that a legacy target needs.
+
+| Step | What changes | Criteria |
+| :--- | :--- | :--- |
+| **1. Demotion** (within `v2.x`) | `fallenbagel/jellyseerr:2.7.3` and `sctx/overseerr:1.35.0` leave the pull-request and release blocking gates and run on the scheduled and manually dispatched integration workflow only. A scheduled failure opens a tracking issue instead of blocking merges. The target's status in the table above becomes **Best effort**. | All of: (a) the upstream project has published no release for 12 months, or has been archived or declared end-of-life; (b) the pinned image has passed the pull-request matrix for at least 90 consecutive days with no failure specific to that target; (c) no open issue reports a regression specific to that target; (d) the demotion is announced in the changelog of a `2.x` minor release. |
+| **2. Removal** (at `v3.0.0`) | The target leaves `.github/upstream-compatibility.json`, the integration matrix, and this page. Dialect-specific fallbacks and the deprecated `seerr_main_settings` attributes that exist for it are removed. | All of: (a) the target has been demoted for at least two `2.x` minor releases; (b) maintainers have approved a `v3.0.0` milestone; (c) the `v3.0.0` migration guide names the last `2.x` release as the supported provider line for that target. |
+
+The two targets are assessed independently. Jellyseerr already meets criterion 1(a). Overseerr is assessed against its own release history when a demotion is proposed.
+
+After removal, users who still run Jellyseerr or Overseerr pin the provider to the last `2.x` release (`version = "~> 2.0"`). That line continues to work against the pinned legacy versions but receives no new features.
+
+The attributes and resources removed in `v3.0.0`, and how to migrate off them, are listed in [Planned `v3.0.0` Removals](stability-and-breaking-changes.md#planned-v300-removals).
+
+---
+
 ## 🛠️ Infrastructure as Code (IaC) Engine Compatibility
 
 The provider is built on the official **Terraform Plugin Framework (Protocol v6)**.
