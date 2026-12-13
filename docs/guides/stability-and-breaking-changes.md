@@ -131,9 +131,9 @@ Do the following on the last `v2.x` release, before changing the provider versio
 
 `v3.0.0` ships with a migration guide that repeats these steps with before-and-after HCL, and with the state upgraders needed for any other state shape change made in that release.
 
-### Out of scope for `v3.0.0`
+### Not on the removal list
 
-`v3.0.0` does not change import ID formats, does not rename remaining resources or attributes, and does not remove the generic `seerr_api_object` and `seerr_api_request` resources. Any addition to the removal list follows the deprecation lifecycle above first.
+Nothing else is currently planned for removal in `v3.0.0`. In particular, no import ID format change, no rename of a remaining resource or attribute, and no removal of the generic `seerr_api_object` resource or `seerr_api_request` data source is planned. Any addition to the removal list follows the deprecation lifecycle above first.
 
 ---
 
