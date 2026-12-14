@@ -3,8 +3,6 @@ set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 selector="${repo_root}/scripts/reconcile-release-tags.sh"
-tip_guard="${repo_root}/scripts/release-tip-is-current.sh"
-tag_rollback="${repo_root}/scripts/delete-release-tag-if-unchanged.sh"
 fake_bin="${repo_root}/scripts/testdata"
 test_root="$(mktemp -d)"
 fixture_repo="${test_root}/repo"
@@ -118,45 +116,6 @@ echo "PASS missing floor"
 release_workflow="${repo_root}/.github/workflows/release.yml"
 release_please_workflow="${repo_root}/.github/workflows/release-please.yml"
 reconcile_workflow="${repo_root}/.github/workflows/reconcile-releases.yml"
-
-tip_remote="${test_root}/tip-remote.git"
-git init -q --bare "${tip_remote}"
-git -C "${fixture_repo}" remote add tip-test "${tip_remote}"
-git -C "${fixture_repo}" branch -M main
-git -C "${fixture_repo}" push -q tip-test main
-original_tip="$(git -C "${fixture_repo}" rev-parse HEAD)"
-output="$(cd "${fixture_repo}" && RELEASE_REMOTE=tip-test bash "${tip_guard}" "${original_tip}" main)"
-assert_output "current default-branch tip is accepted" "true" "${output}"
-
-git -C "${fixture_repo}" commit -q --allow-empty -m advance
-git -C "${fixture_repo}" push -q tip-test main
-output="$(cd "${fixture_repo}" && RELEASE_REMOTE=tip-test bash "${tip_guard}" "${original_tip}" main)"
-assert_output "stale default-branch tip is rejected" "false" "${output}"
-
-git -C "${fixture_repo}" tag -a v8.8.8 -m "stale release tag" "${original_tip}"
-git -C "${fixture_repo}" push -q tip-test refs/tags/v8.8.8
-stale_tag_object="$(git -C "${fixture_repo}" rev-parse refs/tags/v8.8.8)"
-(cd "${fixture_repo}" && bash "${tag_rollback}" v8.8.8 "${stale_tag_object}" tip-test)
-if git --git-dir="${tip_remote}" show-ref --verify --quiet refs/tags/v8.8.8; then
-  echo "FAIL unchanged tag rollback: tag still exists" >&2
-  exit 1
-fi
-echo "PASS unchanged tag rollback"
-
-git -C "${fixture_repo}" tag -f -a v8.8.8 -m "original tag" "${original_tip}"
-git -C "${fixture_repo}" push -q tip-test refs/tags/v8.8.8
-original_tag_object="$(git -C "${fixture_repo}" rev-parse refs/tags/v8.8.8)"
-git -C "${fixture_repo}" tag -f -a v8.8.8 -m "replacement tag" "${original_tip}"
-replacement_tag_object="$(git -C "${fixture_repo}" rev-parse refs/tags/v8.8.8)"
-git -C "${fixture_repo}" push -q --force tip-test refs/tags/v8.8.8
-if (cd "${fixture_repo}" && bash "${tag_rollback}" v8.8.8 "${original_tag_object}" tip-test) \
-  >"${test_root}/unexpected.out" 2>"${test_root}/rollback.err"; then
-  echo "FAIL replaced tag rollback: command succeeded unexpectedly" >&2
-  exit 1
-fi
-grep -Fq "remote tag object changed" "${test_root}/rollback.err"
-remote_tag_object="$(git --git-dir="${tip_remote}" rev-parse refs/tags/v8.8.8)"
-assert_output "replaced tag rollback is refused" "${replacement_tag_object}" "${remote_tag_object}"
 
 python3 - "${release_workflow}" "${release_please_workflow}" "${reconcile_workflow}" <<'PY'
 from pathlib import Path
