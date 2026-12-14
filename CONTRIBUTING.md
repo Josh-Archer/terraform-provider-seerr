@@ -76,6 +76,7 @@ go build ./...
    # or
    git commit -m "fix: handle nil response in user quota read (#124)"
    ```
+   Only some types cut a provider release; `.github/release-please-config.json` is the source of truth. `ci` and `style` are hidden and never release on their own, so use `ci:` for workflow-only changes. Dependabot labels Actions and docker-compose bumps `ci(deps)`, while Go module bumps stay `chore(deps)` and still release.
 
 6. **Submit a Pull Request**:
    - Push your branch and open a Pull Request against `main`.
