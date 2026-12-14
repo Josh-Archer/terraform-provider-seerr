@@ -8,4 +8,5 @@ See the full [Version Compatibility Guide](docs/guides/compatibility.md) for det
 - **OpenTofu**: `>= 1.6.0` (`registry.opentofu.org/josh-archer/seerr`)
 - **Terraform**: `>= 1.5.0` (`registry.terraform.io/josh-archer/seerr`)
 - **Protocol**: Terraform Plugin Framework Protocol 6.0
+- **Legacy Targets**: Jellyseerr and Overseerr stay supported throughout `v2.x`. See the [legacy target sunset criteria](docs/guides/compatibility.md#legacy-target-sunset) and the [planned `v3.0.0` removals](docs/guides/stability-and-breaking-changes.md#planned-v300-removals).
 - **Automated Monitoring**: Weekly OpenAPI drift detection, daily release comparison, public provider schema contract gating, and a three-image pull-request compatibility matrix.
