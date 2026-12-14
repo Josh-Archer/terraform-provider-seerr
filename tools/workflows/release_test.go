@@ -124,6 +124,54 @@ func TestPipelineOnlyChangesDoNotCreateProviderReleases(t *testing.T) {
 	}
 }
 
+// Dependabot commit types decide whether a dependency bump cuts a release.
+func TestDependabotPipelineBumpsDoNotCreateProviderReleases(t *testing.T) {
+	raw, err := os.ReadFile("../../.github/release-please-config.json")
+	require.NoError(t, err)
+	var config struct {
+		Sections []struct {
+			Type   string `json:"type"`
+			Hidden bool   `json:"hidden"`
+		} `json:"changelog-sections"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &config))
+	hidden := map[string]bool{}
+	for _, section := range config.Sections {
+		hidden[section.Type] = section.Hidden
+	}
+
+	raw, err = os.ReadFile("../../.github/dependabot.yml")
+	require.NoError(t, err)
+	var dependabot struct {
+		Updates []struct {
+			Ecosystem     string `yaml:"package-ecosystem"`
+			CommitMessage struct {
+				Prefix string `yaml:"prefix"`
+			} `yaml:"commit-message"`
+		} `yaml:"updates"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &dependabot))
+	prefixes := map[string]string{}
+	for _, update := range dependabot.Updates {
+		prefix := update.CommitMessage.Prefix
+		if prefix == "" {
+			// Dependabot falls back to chore when the repo uses conventional commits.
+			prefix = "chore"
+		}
+		prefixes[update.Ecosystem] = prefix
+	}
+	for _, ecosystem := range []string{"github-actions", "docker-compose"} {
+		prefix, ok := prefixes[ecosystem]
+		require.True(t, ok, "%s updates must stay configured", ecosystem)
+		require.Contains(t, hidden, prefix, "%s prefix must map to a changelog section", ecosystem)
+		require.True(t, hidden[prefix], "%s bumps ship nothing to users and must not cut a release", ecosystem)
+	}
+	gomod, ok := prefixes["gomod"]
+	require.True(t, ok, "gomod updates must stay configured")
+	require.Contains(t, hidden, gomod)
+	require.False(t, hidden[gomod], "Go module bumps change the shipped binary and must still release")
+}
+
 func TestReleaseWorkflowsFailClosedWithoutSigningKeysOnUpstreamRepo(t *testing.T) {
 	releaseRaw, err := os.ReadFile("../../.github/workflows/release.yml")
 	require.NoError(t, err)

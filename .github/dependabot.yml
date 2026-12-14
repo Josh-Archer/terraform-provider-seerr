@@ -32,6 +32,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # The compose files only drive local dev and CI test stacks, so these
+    # bumps ship nothing to provider users either.
+    commit-message:
+      prefix: ci
+      include: scope
     ignore:
       # The mock Python image digest is pinned in scripts/ci_docker_helpers.py
       # and the ensure-mock-python-image cache key; bump them together by hand.
