@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.14](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.13...v2.4.14) (2026-12-14)
+
+
+### Documentation
+
+* publish v3.0.0 removal list and legacy target sunset criteria ([#461](https://github.com/Josh-Archer/terraform-provider-seerr/issues/461)) ([a3a0e62](https://github.com/Josh-Archer/terraform-provider-seerr/commit/a3a0e6255d0c993d0e91bd0cc630ada435576335))
+
 ## [2.4.13](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.12...v2.4.13) (2026-12-12)
 
 
