@@ -90,7 +90,7 @@ func (p *SeerrProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp
 				Optional:            true,
 			},
 			"max_retries": schema.Int64Attribute{
-				MarkdownDescription: "Maximum number of retry attempts for failed API requests (retryable errors and HTTP 429/502/503/504). Defaults to 3. Can also be configured via the `SEERR_MAX_RETRIES` environment variable.",
+				MarkdownDescription: "Maximum number of retry attempts for failed read (`GET`/`HEAD`) API requests (retryable errors and HTTP 429/502/503/504). Write requests (`POST`/`PUT`/`PATCH`/`DELETE`) are never retried, so a failed create, update, or delete is returned immediately. Defaults to 3. Can also be configured via the `SEERR_MAX_RETRIES` environment variable.",
 				Optional:            true,
 			},
 			"retry_backoff_seconds": schema.Int64Attribute{
