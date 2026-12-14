@@ -74,7 +74,7 @@ Features and attributes are never removed abruptly. Any deprecation follows a st
 ```mermaid
 flowchart LR
     A["Active & Supported<br/>(Normal Usage)"] -->|Stage 1: Minor Release| B["Deprecated<br/>(Emits Warning, Fully Functional)"]
-    B -->|Stage 2: Next Major Release (v2.0.0)| C["Removed<br/>(Clean Sunset)"]
+    B -->|Stage 2: Next Major Release (v3.0.0)| C["Removed<br/>(Clean Sunset)"]
 ```
 
 ### Stage 1: Deprecation Notice (Minor Release)
@@ -83,8 +83,57 @@ flowchart LR
 - The feature remains **fully functional** and supported for **at least two minor versions** (`>= 2 minor versions`) prior to removal.
 
 ### Stage 2: Removal (Major Release)
-- The deprecated item is removed only at the next `MAJOR` release boundary (e.g., `v2.0.0`).
+- The deprecated item is removed only at the next `MAJOR` release boundary (currently `v3.0.0`).
 - A comprehensive **Migration & Upgrade Guide** accompanies the release, detailing before-and-after HCL examples.
+
+---
+
+## Planned `v3.0.0` Removals
+
+This section is the removal list for the next major release. It is a plan, not a schedule: **`v2.x` stays non-breaking**, nothing below is removed in a `2.x` minor or patch release, and `v3.0.0` is cut only after maintainers approve a major release milestone. Until then every item keeps working exactly as it does today and only emits a deprecation warning.
+
+The list is derived from the `DeprecationMessage` declarations in `internal/provider` (`git grep -n DeprecationMessage -- internal/provider`). A deprecation added later joins this list once it has shipped in at least two minor versions.
+
+### Removed resource and data source
+
+| Item | Behaviour in `v2.x` | Replacement |
+| :--- | :--- | :--- |
+| `seerr_user_invitation` (resource) | Create, update and import fail. Refresh drops existing state and delete succeeds, both with a warning. No API requests are made. | `seerr_user` to create local users. Seerr has no invitation API. |
+| `seerr_user_invitations` (data source) | Reading fails without making API requests. | None. Seerr has no invitation API. |
+
+### Removed `seerr_main_settings` attributes
+
+Each attribute is removed from both the `seerr_main_settings` resource and the `seerr_main_settings` data source.
+
+| Deprecated attribute | Replacement |
+| :--- | :--- |
+| `trust_proxy` | `trust_proxy` on `seerr_network_settings` |
+| `csrf_protection` | `csrf_protection` on `seerr_network_settings` |
+| `image_proxy` | `cache_images` |
+| `region` | `streaming_region` and `discover_region` |
+| `plex_login` | `media_server_login` |
+| `movie_requests_enabled` | `partial_requests` and `seerr_user_quota` |
+| `series_requests_enabled` | `partial_requests` and `seerr_user_quota` |
+| `enable_report_an_issue` | None. Seerr v3 no longer exposes the value from `/api/v1/settings/main`. |
+| `movie_request_limit` | `seerr_user_quota` |
+| `series_request_limit` | `seerr_user_quota` |
+
+These attributes are the Jellyseerr and Overseerr spellings of settings that Seerr v3 renamed, moved, or dropped. They are removed together with the legacy targets described in the [legacy target sunset](compatibility.md#legacy-target-sunset), not before.
+
+### Migration guidance
+
+Do the following on the last `v2.x` release, before changing the provider version constraint to `~> 3.0`. A configuration that plans without deprecation warnings on `v2.x` needs no further change for these removals.
+
+1. **Deprecated `seerr_main_settings` attributes**: set the replacement attribute and delete the deprecated one from the configuration. `image_proxy`, `region`, and `plex_login` conflict with their replacements, so a configuration cannot set both. For `trust_proxy` and `csrf_protection`, move the value to a `seerr_network_settings` resource. For request limits, manage them with `seerr_user_quota`. Then run `plan` and `apply` and confirm the plan is empty.
+2. **`seerr_user_invitation`**: delete the resource block and apply. Refresh already drops the stored state in `v2.x`, so nothing is destroyed upstream. To drop the state entry without an apply, run `terraform state rm <address>` (or `tofu state rm <address>`), or use a `removed` block with `lifecycle { destroy = false }` (Terraform and OpenTofu `1.7` or later). This must happen before the upgrade: once the resource type no longer exists in the provider, a state that still contains it fails to plan.
+3. **`seerr_user_invitations`**: delete the data source block and every reference to it. Data sources leave nothing in state to migrate.
+4. **Outputs and modules**: remove references to the deprecated attributes from outputs, locals, and module inputs, including `data.seerr_main_settings` reads.
+
+`v3.0.0` ships with a migration guide that repeats these steps with before-and-after HCL, and with the state upgraders needed for any other state shape change made in that release.
+
+### Not on the removal list
+
+Nothing else is currently planned for removal in `v3.0.0`. In particular, no import ID format change, no rename of a remaining resource or attribute, and no removal of the generic `seerr_api_object` resource or `seerr_api_request` data source is planned. Any addition to the removal list follows the deprecation lifecycle above first.
 
 ---
 
