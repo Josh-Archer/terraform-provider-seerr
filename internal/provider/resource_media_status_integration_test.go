@@ -48,9 +48,14 @@ func TestMediaStatusTerraformProtocol(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "status": status, "status4k": status4k})
 			return
 		}
-		if req.URL.Path == "/api/v1/media/7" && req.Method == http.MethodGet {
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "status": status, "status4k": status4k})
+		if req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/api/v1/media") {
+			// Mirror Seerr: no GET /api/v1/media/{id}, only the paged list.
+			api := newFakeSeerrMediaAPI(
+				map[string]any{"id": 8, "status": 5, "status4k": 5},
+				map[string]any{"id": 7, "status": status, "status4k": status4k},
+				map[string]any{"id": 6, "status": 1, "status4k": 1},
+			)
+			api.serve(w, req)
 			return
 		}
 		http.NotFound(w, req)

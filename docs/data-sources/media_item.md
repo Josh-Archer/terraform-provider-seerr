@@ -3,12 +3,12 @@
 page_title: "seerr_media_item Data Source - seerr"
 subcategory: ""
 description: |-
-  Look up a single Seerr media record by ID via GET /api/v1/media/{id}.
+  Look up a single Seerr media record by ID. Seerr has no single-item media route, so this pages through GET /api/v1/media until it finds the ID.
 ---
 
 # seerr_media_item (Data Source)
 
-Look up a single Seerr media record by ID via `GET /api/v1/media/{id}`.
+Look up a single Seerr media record by ID. Seerr has no single-item media route, so this pages through `GET /api/v1/media` until it finds the ID.
 
 ## Example Usage
 

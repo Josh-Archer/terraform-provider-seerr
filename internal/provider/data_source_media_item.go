@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -36,7 +37,7 @@ func (d *MediaItemDataSource) Metadata(_ context.Context, req datasource.Metadat
 
 func (d *MediaItemDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Look up a single Seerr media record by ID via `GET /api/v1/media/{id}`.",
+		MarkdownDescription: "Look up a single Seerr media record by ID. Seerr has no single-item media route, so this pages through `GET /api/v1/media` until it finds the ID.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The Seerr-internal media ID.",
@@ -99,23 +100,20 @@ func (d *MediaItemDataSource) Read(ctx context.Context, req datasource.ReadReque
 
 func (d *MediaItemDataSource) refreshMediaItem(ctx context.Context, data *MediaItemDataSourceModel) error {
 	id := data.ID.ValueString()
-	res, err := d.client.Request(ctx, "GET", "/api/v1/media/"+id, "", nil)
+	body, err := fetchMediaByID(ctx, d.client, id)
+	if errors.Is(err, errMediaNotFound) {
+		return fmt.Errorf("media item %q not found", id)
+	}
 	if err != nil {
 		return err
 	}
-	if res.StatusCode == 404 {
-		return fmt.Errorf("media item %q not found", id)
-	}
-	if !StatusIsOK(res.StatusCode) {
-		return fmt.Errorf("status %d: %s", res.StatusCode, string(res.Body))
-	}
 
 	var m map[string]any
-	if err := json.Unmarshal(res.Body, &m); err != nil {
+	if err := json.Unmarshal(body, &m); err != nil {
 		return fmt.Errorf("failed to parse API response: %w", err)
 	}
 
-	data.ResponseJSON = types.StringValue(string(res.Body))
+	data.ResponseJSON = types.StringValue(string(body))
 
 	if tmdbID, ok := int64ValueFromAny(m["tmdbId"]); ok {
 		data.TMDBID = types.Int64Value(tmdbID)
