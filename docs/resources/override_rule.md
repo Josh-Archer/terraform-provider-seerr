@@ -33,8 +33,8 @@ resource "seerr_override_rule" "example" {
 - `genre` (String)
 - `genres` (List of Number)
 - `keywords` (String)
-- `language` (String)
-- `languages` (List of String)
+- `language` (String) Raw Seerr language filter: ISO 639-1 codes separated by `|` (for example `en|ja`), matched against the TMDB original language. Prefer `languages`.
+- `languages` (List of String) ISO 639-1 language codes to match against the TMDB original language. Sent to Seerr joined with `|`, the separator Seerr's override rule matcher splits on.
 - `original_language` (String)
 - `profile_id` (Number)
 - `radarr_service_id` (Number)
