@@ -35,7 +35,7 @@ func TestOverrideRuleApplyMapExpandedFields(t *testing.T) {
 		"genre": "28,12",
 		"tags": "1,5",
 		"userRoles": "admin,user",
-		"language": "en,ja",
+		"language": "en|ja",
 		"originalLanguage": "ja",
 		"createdAt": "2026-01-01T00:00:00.000Z",
 		"updatedAt": "2026-01-02T00:00:00.000Z"
