@@ -101,6 +101,31 @@ func (r *WatchlistResource) Configure(_ context.Context, req resource.ConfigureR
 type watchlistPayload struct {
 	TMDBID    int64  `json:"tmdbId"`
 	MediaType string `json:"mediaType"`
+	Title     string `json:"title,omitempty"`
+}
+
+// lookupWatchlistMedia resolves the title and overview of a movie or TV show
+// via Seerr's TMDB proxy. Seerr stores an empty title on watchlist rows created
+// without one, so the provider sends the resolved title on create. The lookup
+// is best effort: any failure returns empty strings and create proceeds.
+func lookupWatchlistMedia(ctx context.Context, client *APIClient, tmdbID int64, mediaType string) (string, string) {
+	res, err := client.Request(ctx, "GET", fmt.Sprintf("/api/v1/%s/%d", mediaType, tmdbID), "", nil)
+	if err != nil || res == nil || !StatusIsOK(res.StatusCode) {
+		return "", ""
+	}
+	var details struct {
+		Title    string `json:"title"`
+		Name     string `json:"name"`
+		Overview string `json:"overview"`
+	}
+	if err := json.Unmarshal(res.Body, &details); err != nil {
+		return "", ""
+	}
+	title := details.Title
+	if title == "" {
+		title = details.Name
+	}
+	return title, details.Overview
 }
 
 func (r *WatchlistResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -110,9 +135,12 @@ func (r *WatchlistResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
+	lookupTitle, lookupOverview := lookupWatchlistMedia(ctx, r.client, plan.TMDBID.ValueInt64(), plan.MediaType.ValueString())
+
 	payload := watchlistPayload{
 		TMDBID:    plan.TMDBID.ValueInt64(),
 		MediaType: plan.MediaType.ValueString(),
+		Title:     lookupTitle,
 	}
 
 	bodyBytes, err := json.Marshal(payload)
@@ -143,10 +171,16 @@ func (r *WatchlistResource) Create(ctx context.Context, req resource.CreateReque
 		plan.Title = types.StringValue(item.Title)
 	} else if item.Name != "" {
 		plan.Title = types.StringValue(item.Name)
+	} else if lookupTitle != "" {
+		plan.Title = types.StringValue(lookupTitle)
 	} else {
 		plan.Title = types.StringValue(fmt.Sprintf("%s (%d)", plan.MediaType.ValueString(), plan.TMDBID.ValueInt64()))
 	}
-	plan.Overview = types.StringValue(item.Overview)
+	if item.Overview != "" {
+		plan.Overview = types.StringValue(item.Overview)
+	} else {
+		plan.Overview = types.StringValue(lookupOverview)
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
