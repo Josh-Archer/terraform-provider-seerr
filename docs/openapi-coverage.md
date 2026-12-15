@@ -6,8 +6,8 @@ Inventory of Seerr OpenAPI endpoints classified by Terraform provider support an
 
 - **Total OpenAPI Paths**: 168
 - **Total Endpoints (Methods)**: 217
-- **Covered Paths**: 87 (51.8%)
-- **Intentionally Out of Scope**: 81 (48.2%)
+- **Covered Paths**: 86 (51.2%)
+- **Intentionally Out of Scope**: 82 (48.8%)
 - **Uncovered Settings/User Backlog**: 0 (0.0%)
 
 ## Classification Legend
@@ -64,8 +64,8 @@ Inventory of Seerr OpenAPI endpoints classified by Terraform provider support an
 | `/issueComment/{commentId}` | DELETE, GET, PUT | `covered` | `seerr_issue_comment` - Issue comment item resource |
 | `/keyword/{keywordId}` | GET | `intentionally-out-of-scope` | TMDB keyword details |
 | `/languages` | GET | `intentionally-out-of-scope` | TMDB languages list |
-| `/media` | GET | `covered` | `seerr_media` - Media list data source |
-| `/media/{mediaId}` | DELETE | `covered` | `seerr_media_item` - Media item data source |
+| `/media` | GET | `covered` | `seerr_media` - Media list data source; seerr_media_item and seerr_media_status reads page through it |
+| `/media/{mediaId}` | DELETE | `intentionally-out-of-scope` | Media item deletion (Seerr has no single-item GET; seerr_media_item reads through /media) |
 | `/media/{mediaId}/file` | DELETE | `intentionally-out-of-scope` | Media file info |
 | `/media/{mediaId}/watch_data` | GET | `intentionally-out-of-scope` | Media watch stats query |
 | `/media/{mediaId}/{status}` | POST | `covered` | `seerr_media_status` - Media availability status action resource |

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -113,21 +114,17 @@ func (r *MediaStatusResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	res, err := r.client.Request(ctx, "GET", "/api/v1/media/"+data.MediaID.ValueString(), "", nil)
+	body, err := fetchMediaByID(ctx, r.client, data.MediaID.ValueString())
+	if errors.Is(err, errMediaNotFound) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read Media Status Failed", err.Error())
 		return
 	}
-	if res.StatusCode == 404 {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-	if !StatusIsOK(res.StatusCode) {
-		resp.Diagnostics.AddError("Read Media Status Failed", fmt.Sprintf("status %d: %s", res.StatusCode, string(res.Body)))
-		return
-	}
 	var media map[string]any
-	if err := json.Unmarshal(res.Body, &media); err != nil {
+	if err := json.Unmarshal(body, &media); err != nil {
 		resp.Diagnostics.AddError("Read Media Status Failed", "failed to parse API response: "+err.Error())
 		return
 	}
