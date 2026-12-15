@@ -35,12 +35,6 @@ func newFakeSeerrMediaAPI(items ...map[string]any) *fakeSeerrMediaAPI {
 	return f
 }
 
-func (f *fakeSeerrMediaAPI) set(id int64, key string, value any) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.items[id][key] = value
-}
-
 // serve handles Seerr media read routes and reports whether it handled req.
 func (f *fakeSeerrMediaAPI) serve(w http.ResponseWriter, req *http.Request) bool {
 	if req.Method != http.MethodGet || !strings.HasPrefix(req.URL.Path, "/api/v1/media") {
