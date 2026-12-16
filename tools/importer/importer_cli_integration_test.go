@@ -99,16 +99,21 @@ func TestImporterCLIOutputValidatesWithLocalProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	proxyTrap := newBlockedRegistryProxy(t)
+
 	for _, cliTool := range cliTools {
 		t.Run(cliTool, func(t *testing.T) {
 			toolCtx, toolCancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer toolCancel()
-			env := append(os.Environ(), "TF_CLI_CONFIG_FILE="+cliConfigPath)
+			env := withBlockedExternalHTTP(append(os.Environ(), "TF_CLI_CONFIG_FILE="+cliConfigPath, "CHECKPOINT_DISABLE=1"), proxyTrap.URL)
 			cmd := exec.CommandContext(toolCtx, cliTool, "validate")
 			cmd.Dir = outputDir
 			cmd.Env = env
 			if output, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("%s validate failed: %v\n%s", cliTool, err, output)
+			}
+			if blocked := proxyTrap.requests(); len(blocked) != 0 {
+				t.Fatalf("%s validate attempted outbound registry/HTTP requests under dev_overrides: %v", cliTool, blocked)
 			}
 		})
 	}
@@ -243,6 +248,8 @@ func TestImporterImportPreservesLiveSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	proxyTrap := newBlockedRegistryProxy(t)
+
 	for _, cliTool := range cliTools {
 		t.Run(cliTool, func(t *testing.T) {
 			toolCtx, toolCancel := context.WithTimeout(ctx, 4*time.Minute)
@@ -256,14 +263,14 @@ func TestImporterImportPreservesLiveSettings(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(workDir, "terraform.tfvars"), []byte(tfvars.String()), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			env := append(os.Environ(),
+			env := withBlockedExternalHTTP(append(os.Environ(),
 				"TF_CLI_CONFIG_FILE="+cliConfigPath,
 				"TF_IN_AUTOMATION=1",
 				"SEERR_URL="+proof.URL,
 				"SEERR_API_KEY=fixture-key",
 				"SEERR_MAX_RETRIES=0",
 				"CHECKPOINT_DISABLE=1",
-			)
+			), proxyTrap.URL)
 			run := func(args ...string) []byte {
 				t.Helper()
 				cmd := exec.CommandContext(toolCtx, cliTool, args...)
@@ -275,7 +282,9 @@ func TestImporterImportPreservesLiveSettings(t *testing.T) {
 				}
 				return output
 			}
-			run("init", "-input=false", "-no-color")
+			// Skip init when provider dev_overrides are active: init is unnecessary
+			// for local backend configs with overridden providers and still contacts
+			// registry.opentofu.org / registry.terraform.io.
 			_, beforeWrites := proof.snapshot()
 			run("apply", "-auto-approve", "-input=false", "-no-color")
 			_, mutations := proof.snapshot()
@@ -303,8 +312,61 @@ func TestImporterImportPreservesLiveSettings(t *testing.T) {
 			if mismatch := mismatchedMutations(mutations); mismatch != "" {
 				t.Fatalf("import changed live settings: %s", mismatch)
 			}
+			if blocked := proxyTrap.requests(); len(blocked) != 0 {
+				t.Fatalf("%s attempted outbound registry/HTTP requests under dev_overrides: %v", cliTool, blocked)
+			}
 		})
 	}
+}
+
+type blockedRegistryProxy struct {
+	URL  string
+	mu   sync.Mutex
+	seen []string
+}
+
+func newBlockedRegistryProxy(t *testing.T) *blockedRegistryProxy {
+	t.Helper()
+	proxy := &blockedRegistryProxy{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxy.mu.Lock()
+		proxy.seen = append(proxy.seen, r.Method+" "+r.Host)
+		proxy.mu.Unlock()
+		http.Error(w, "registry access blocked in offline dev_overrides test", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(server.Close)
+	proxy.URL = server.URL
+	return proxy
+}
+
+func (p *blockedRegistryProxy) requests() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.seen...)
+}
+
+func withBlockedExternalHTTP(baseEnv []string, proxyURL string) []string {
+	filtered := make([]string, 0, len(baseEnv)+8)
+	for _, entry := range baseEnv {
+		key, _, ok := strings.Cut(entry, "=")
+		if ok {
+			switch strings.ToUpper(key) {
+			case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY":
+				continue
+			}
+		}
+		filtered = append(filtered, entry)
+	}
+	return append(filtered,
+		"HTTP_PROXY="+proxyURL,
+		"HTTPS_PROXY="+proxyURL,
+		"ALL_PROXY="+proxyURL,
+		"NO_PROXY=127.0.0.1,localhost,::1",
+		"http_proxy="+proxyURL,
+		"https_proxy="+proxyURL,
+		"all_proxy="+proxyURL,
+		"no_proxy=127.0.0.1,localhost,::1",
+	)
 }
 
 type preserveProof struct {
