@@ -46,6 +46,8 @@ export GO_BIN="${go_bin}"
 
 run bash "${repo_root}/tools/check-generated.sh"
 run bash "${repo_root}/scripts/reconcile-release-tags_test.sh"
+run bash "${repo_root}/scripts/check-release-state_test.sh"
+run bash "${repo_root}/scripts/verify-terraform-registry_test.sh"
 run bash "${repo_root}/scripts/guard-empty-major-release_test.sh"
 run bash "${repo_root}/scripts/test-consumer-replay_test.sh"
 run bash "${repo_root}/scripts/compare-provider-schemas_test.sh"
