@@ -4,6 +4,10 @@
 # footers already shipped in v1.0.0 must not mint v2/v3 from changelog replay.
 set -euo pipefail
 
+# PR_HEAD_SHA lets the workflow evaluate a fetched PR head without checking
+# it out, so this script always runs from trusted default-branch code.
+head_rev="${PR_HEAD_SHA:-HEAD}"
+
 title="${PR_TITLE:-}"
 if [[ ! "${title}" =~ release[[:space:]]+([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
   echo "Not a versioned release-please title; allowing."
@@ -45,7 +49,7 @@ while IFS= read -r commit; do
     breaking=1
     break
   fi
-done < <(git rev-list "${latest_stable}..HEAD")
+done < <(git rev-list "${latest_stable}..${head_rev}")
 
 if (( breaking == 0 )); then
   echo "Refusing empty major v${new_major}.0.0: no feat!/BREAKING CHANGE commits after ${latest_stable}." >&2

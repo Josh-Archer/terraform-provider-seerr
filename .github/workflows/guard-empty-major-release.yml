@@ -10,6 +10,9 @@ on:
         required: true
         type: number
 
+# contents: write is only for `gh pr close --delete-branch` on the
+# release-please branch. The PR head is fetched as a ref only and never checked
+# out, so the guard script always runs from the default-branch checkout.
 permissions:
   contents: write
   pull-requests: write
@@ -33,10 +36,16 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
-          head="$(gh pr view "${PR_NUMBER}" --json headRefName -q .headRefName)"
+          read -r head cross_repo < <(gh pr view "${PR_NUMBER}" --json headRefName,isCrossRepository -q '"\(.headRefName) \(.isCrossRepository)"')
           case "${head}" in release-please--*) ;; *) echo "::error::PR #${PR_NUMBER} is not a release-please PR (${head})"; exit 1;; esac
-          git fetch --no-tags origin "pull/${PR_NUMBER}/head:pr-head"
-          git checkout -q pr-head
+          if [[ "${cross_repo}" != "false" ]]; then
+            echo "::error::PR #${PR_NUMBER} comes from a fork; release-please PRs must be same-repository"
+            exit 1
+          fi
+          # Fetch the PR head as a ref only. Do not check it out: the guard
+          # script must run from the trusted default-branch checkout.
+          git fetch --no-tags origin "pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          echo "head_sha=$(git rev-parse refs/remotes/pr/head)" >> "$GITHUB_OUTPUT"
           {
             echo "title<<EOF"
             gh pr view "${PR_NUMBER}" --json title -q .title
@@ -46,5 +55,6 @@ jobs:
         env:
           PR_TITLE: ${{ steps.pr.outputs.title }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          PR_HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash ./scripts/guard-empty-major-release.sh
