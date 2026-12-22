@@ -49,7 +49,10 @@ func TestPushoverSoundsReadOffline(t *testing.T) {
 			ctx := context.Background()
 			var schemaResp datasource.SchemaResponse
 			d.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
-			objType := schemaResp.Schema.Type().TerraformType(ctx).(tftypes.Object)
+			objType, ok := schemaResp.Schema.Type().TerraformType(ctx).(tftypes.Object)
+			if !ok {
+				t.Fatalf("schema type is not a tftypes.Object")
+			}
 			cfg := tftypes.NewValue(objType, map[string]tftypes.Value{
 				"id":      tftypes.NewValue(tftypes.String, nil),
 				"token":   tc.token,
