@@ -192,3 +192,17 @@ func TestReleaseWorkflowsFailClosedWithoutSigningKeysOnUpstreamRepo(t *testing.T
 	require.NoError(t, err)
 	require.Contains(t, string(testRaw), "release --snapshot --clean --skip=sign")
 }
+
+func TestReleaseWorkflowVerifiesHashiCorpRegistryAndAssetCompleteness(t *testing.T) {
+	releaseRaw, err := os.ReadFile("../../.github/workflows/release.yml")
+	require.NoError(t, err)
+	releaseContent := string(releaseRaw)
+	require.Contains(t, releaseContent, "bash release-control/scripts/check-release-state.sh")
+	require.Contains(t, releaseContent, "Verify HashiCorp registry indexing")
+	require.Contains(t, releaseContent, "bash release-control/scripts/verify-terraform-registry.sh")
+	require.NotContains(t, releaseContent, "verify-terraform-registry.sh || true", "unreachable or missing registry version must fail closed")
+
+	installRaw, err := os.ReadFile("../../.github/workflows/registry-install.yml")
+	require.NoError(t, err)
+	require.Contains(t, string(installRaw), "docs/release-gates.md")
+}

@@ -98,7 +98,11 @@ jobs:
               break
             fi
             if [ "$attempt" = 6 ]; then
-              echo "::error::$TOOL init failed to install seerr ${VERSION} from ${source_addr}"
+              if [ "$TOOL" = "terraform" ]; then
+                echo "::error::$TOOL init failed to install seerr ${VERSION} from ${source_addr}. If the signed GitHub release exists with _manifest.json, _SHA256SUMS, and _SHA256SUMS.sig, trigger a HashiCorp registry resync without deleting the tag or GitHub release; see docs/release-gates.md."
+              else
+                echo "::error::$TOOL init failed to install seerr ${VERSION} from ${source_addr}"
+              fi
               exit 1
             fi
             echo "Attempt $attempt failed; retrying in 120s"
