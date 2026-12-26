@@ -224,6 +224,7 @@ func DefaultRules() []PathRule {
 		{PathPattern: "/user/{userId}/settings/linked-accounts/jellyfin/quickconnect", Classification: ClassIntentionallyOutOfScope, Notes: "Jellyfin QuickConnect linking"},
 		{PathPattern: "/user/{userId}/settings/linked-accounts/plex", Classification: ClassCovered, MappedResource: "seerr_user", Notes: "Plex account linking on user resource"},
 		{PathPattern: "/user/{userId}/settings/notifications", Classification: ClassCovered, MappedResource: "seerr_user_notification_settings", Notes: "User notification settings resource & data source"},
+		{PathPattern: "/user/{userId}/settings/notifications/pushover/sounds", Classification: ClassCovered, MappedResource: "seerr_pushover_sounds", Notes: "Pushover notification sounds data source (user_id)"},
 		{PathPattern: "/user/{userId}/watch_data", Classification: ClassIntentionallyOutOfScope, Notes: "Per-user watch data query"},
 
 		// Additional Blocklist / Override Rule / Discover / Issue / Media endpoints

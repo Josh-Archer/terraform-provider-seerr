@@ -4,10 +4,10 @@ Inventory of Seerr OpenAPI endpoints classified by Terraform provider support an
 
 ## Coverage Summary
 
-- **Total OpenAPI Paths**: 168
-- **Total Endpoints (Methods)**: 217
-- **Covered Paths**: 86 (51.2%)
-- **Intentionally Out of Scope**: 82 (48.8%)
+- **Total OpenAPI Paths**: 169
+- **Total Endpoints (Methods)**: 218
+- **Covered Paths**: 87 (51.5%)
+- **Intentionally Out of Scope**: 82 (48.5%)
 - **Uncovered Settings/User Backlog**: 0 (0.0%)
 
 ## Classification Legend
@@ -179,6 +179,7 @@ Inventory of Seerr OpenAPI endpoints classified by Terraform provider support an
 | `/user/{userId}/settings/linked-accounts/plex` | DELETE, POST | `covered` | `seerr_user` - Plex account linking on user resource |
 | `/user/{userId}/settings/main` | GET, POST | `covered` | `seerr_user` - User main settings |
 | `/user/{userId}/settings/notifications` | GET, POST | `covered` | `seerr_user_notification_settings` - User notification settings resource & data source |
+| `/user/{userId}/settings/notifications/pushover/sounds` | GET | `covered` | `seerr_pushover_sounds` - Pushover notification sounds data source (user_id) |
 | `/user/{userId}/settings/password` | GET, POST | `intentionally-out-of-scope` | Interactive password update action |
 | `/user/{userId}/settings/permissions` | GET, POST | `covered` | `seerr_user_permissions` - User permissions resource & data source |
 | `/user/{userId}/watch_data` | GET | `intentionally-out-of-scope` | Per-user watch data query |
