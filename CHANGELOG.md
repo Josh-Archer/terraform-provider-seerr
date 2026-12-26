@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.0](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.14...v2.5.0) (2026-12-26)
+
+
+### Features
+
+* **upstream:** sync OpenAPI drift and add user_id to seerr_pushover_sounds ([#485](https://github.com/Josh-Archer/terraform-provider-seerr/issues/485)) ([c0f42a7](https://github.com/Josh-Archer/terraform-provider-seerr/commit/c0f42a70ab23df25da41c5d211651f6ca3750e2b))
+
+
+### Bug Fixes
+
+* **media:** read media records through GET /api/v1/media instead of the missing single-item route ([#475](https://github.com/Josh-Archer/terraform-provider-seerr/issues/475)) ([ec21574](https://github.com/Josh-Archer/terraform-provider-seerr/commit/ec21574eaae515c9a9d3de03cee35507ec224302))
+
 ## [2.4.14](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.13...v2.4.14) (2026-12-14)
 
 
