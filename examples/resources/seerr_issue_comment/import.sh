@@ -5,6 +5,6 @@
 #   id = "1"
 # }
 
-# The comment ID.
+# The comment ID. `issue_id` is looked up from the issue list; you can also import as `<issue_id>/<comment_id>`, e.g. `23/101`.
 # Otherwise, use the terraform import command:
 terraform import seerr_issue_comment.example 1
