@@ -5,9 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -25,6 +30,7 @@ type PushoverSoundModel struct {
 type PushoverSoundsDataSourceModel struct {
 	ID     types.String         `tfsdk:"id"`
 	Token  types.String         `tfsdk:"token"`
+	UserID types.Int64          `tfsdk:"user_id"`
 	Sounds []PushoverSoundModel `tfsdk:"sounds"`
 }
 
@@ -38,16 +44,26 @@ func (d *PushoverSoundsDataSource) Metadata(_ context.Context, req datasource.Me
 
 func (d *PushoverSoundsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Get all available Pushover notification sounds from Seerr.",
+		MarkdownDescription: "Get all available Pushover notification sounds from Seerr. Set exactly one of `token` (queries `GET /settings/notifications/pushover/sounds`) or `user_id` (queries `GET /user/{userId}/settings/notifications/pushover/sounds`, which uses the user's saved Pushover application token).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Placeholder ID for the data source.",
 				Computed:            true,
 			},
 			"token": schema.StringAttribute{
-				MarkdownDescription: "The Pushover application API token. Required to query available sounds.",
-				Required:            true,
+				MarkdownDescription: "The Pushover application API token. Set this or `user_id`, but not both.",
+				Optional:            true,
 				Sensitive:           true,
+				Validators: []validator.String{
+					stringvalidator.ExactlyOneOf(path.MatchRoot("user_id")),
+				},
+			},
+			"user_id": schema.Int64Attribute{
+				MarkdownDescription: "The Seerr user ID whose saved Pushover application token is used to query available sounds. Set this or `token`, but not both. Requires Seerr versions that expose `GET /user/{userId}/settings/notifications/pushover/sounds`.",
+				Optional:            true,
+				Validators: []validator.Int64{
+					int64validator.AtLeast(1),
+				},
 			},
 			"sounds": schema.ListNestedAttribute{
 				MarkdownDescription: "List of available Pushover sounds.",
@@ -89,8 +105,17 @@ func (d *PushoverSoundsDataSource) Read(ctx context.Context, req datasource.Read
 		return
 	}
 
-	// Make the API request with the required token query parameter
-	urlPath := fmt.Sprintf("/api/v1/settings/notifications/pushover/sounds?token=%s", url.QueryEscape(data.Token.ValueString()))
+	var urlPath string
+	switch {
+	case !data.UserID.IsNull() && !data.UserID.IsUnknown():
+		// Use the user's saved Pushover application token server-side.
+		urlPath = fmt.Sprintf("/api/v1/user/%s/settings/notifications/pushover/sounds", strconv.FormatInt(data.UserID.ValueInt64(), 10))
+	case !data.Token.IsNull() && !data.Token.IsUnknown() && data.Token.ValueString() != "":
+		urlPath = fmt.Sprintf("/api/v1/settings/notifications/pushover/sounds?token=%s", url.QueryEscape(data.Token.ValueString()))
+	default:
+		resp.Diagnostics.AddError("Invalid Configuration", "Exactly one of `token` or `user_id` must be set.")
+		return
+	}
 	res, err := d.client.Request(ctx, "GET", urlPath, "", nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Read Failed", err.Error())
