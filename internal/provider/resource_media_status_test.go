@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,9 +52,11 @@ func TestMediaStatusReadPreservesReadOnlyStatuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = fmt.Fprintf(w, `{"id":7,"status":%d,"status4k":%d}`, tt.status, tt.status)
+			api := newFakeSeerrMediaAPI(map[string]any{"id": 7, "status": tt.status, "status4k": tt.status})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if !api.serve(w, req) {
+					http.NotFound(w, req)
+				}
 			}))
 			defer srv.Close()
 			baseURL, err := url.Parse(srv.URL)
@@ -84,4 +85,25 @@ func TestMediaStatusNameMapsSeerrStatuses(t *testing.T) {
 	}
 	_, ok := mediaStatusName(8)
 	require.False(t, ok)
+}
+
+func TestMediaStatusReadRemovesResourceMissingFromMediaList(t *testing.T) {
+	api := newFakeSeerrMediaAPI(map[string]any{"id": 9, "status": 5, "status4k": 1}, map[string]any{"id": 3, "status": 5, "status4k": 1})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if !api.serve(w, req) {
+			http.NotFound(w, req)
+		}
+	}))
+	defer srv.Close()
+	baseURL, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	r := &MediaStatusResource{client: NewClient(baseURL, "test-key", "test-agent", false, defaultRequestTimeout, 0, 0)}
+	var schemaResp resource.SchemaResponse
+	r.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+	state := tfsdk.State{Schema: schemaResp.Schema}
+	require.False(t, state.Set(context.Background(), &MediaStatusModel{ID: types.StringValue("7"), MediaID: types.StringValue("7"), Status: types.StringValue("available"), Is4K: types.BoolValue(false), Triggers: types.MapNull(types.StringType)}).HasError())
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.True(t, resp.State.Raw.IsNull(), "media 7 is not in Seerr, so Read should drop it from state")
 }
