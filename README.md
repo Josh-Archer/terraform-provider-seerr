@@ -52,7 +52,7 @@ terraform {
   required_providers {
     seerr = {
       source  = "registry.opentofu.org/josh-archer/seerr"
-      version = "~> 2.4"
+      version = "~> 2.5"
     }
   }
 }
