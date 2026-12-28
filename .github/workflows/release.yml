@@ -109,12 +109,16 @@ jobs:
             exit 0
           fi
 
-          if response="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" --jq '{draft: .draft, has_sums: ([.assets[].name | select(endswith("_SHA256SUMS"))] | length > 0)}' 2>&1)"; then
+          version="${RELEASE_TAG#v}"
+          if response="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" --jq "{draft: .draft, has_sums: ([.assets[].name | select(endswith(\"_${version}_SHA256SUMS\"))] | length > 0), has_sig: ([.assets[].name | select(endswith(\"_${version}_SHA256SUMS.sig\"))] | length > 0), has_manifest: ([.assets[].name | select(endswith(\"_${version}_manifest.json\"))] | length > 0)}" 2>&1)"; then
             is_draft="$(echo "${response}" | jq -r '.draft')"
             has_sums="$(echo "${response}" | jq -r '.has_sums')"
-            if [[ "${is_draft}" == "false" && "${has_sums}" == "true" ]]; then
+            has_sig="$(echo "${response}" | jq -r '.has_sig')"
+            has_manifest="$(echo "${response}" | jq -r '.has_manifest')"
+            if [[ "${is_draft}" == "false" && "${has_sums}" == "true" && "${has_manifest}" == "true" ]] && \
+               [[ "${GITHUB_REPOSITORY}" != "Josh-Archer/terraform-provider-seerr" || "${has_sig}" == "true" ]]; then
               echo "mode=skip" >> "${GITHUB_OUTPUT}"
-              echo "Release ${RELEASE_TAG} is already published with artifacts; replay is not required."
+              echo "Release ${RELEASE_TAG} is already published with complete registry artifacts; replay is not required."
               exit 0
             fi
           elif [[ "${response}" != *"(HTTP 404)"* ]]; then
@@ -193,7 +197,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
@@ -266,34 +270,11 @@ jobs:
       # commit's Consumer Replay check succeeded, or this workflow replayed the
       # tagged source with the local candidate build.
 
-      - name: Check release state
-        id: release_state
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if response="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" --jq '{draft: .draft, has_sums: ([.assets[].name | select(endswith("_SHA256SUMS"))] | length > 0)}' 2>&1)"; then
-            is_draft="$(echo "${response}" | jq -r '.draft')"
-            has_sums="$(echo "${response}" | jq -r '.has_sums')"
-            if [[ "${is_draft}" == "false" && "${has_sums}" == "true" ]]; then
-              echo "published=true" >> "$GITHUB_OUTPUT"
-              echo "Release ${RELEASE_TAG} is already published with artifacts; nothing to do."
-            else
-              echo "published=false" >> "$GITHUB_OUTPUT"
-              echo "Release ${RELEASE_TAG} needs artifact compilation (draft=${is_draft}, has_sums=${has_sums}); proceeding with build."
-            fi
-          elif [[ "${response}" == *"(HTTP 404)"* ]]; then
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Unable to inspect GitHub Release ${RELEASE_TAG}: ${response}" >&2
-            exit 1
-          fi
-
       # Keep the publishing policy/configuration on the default branch while
-      # building the exact source tree identified by RELEASE_TAG.
+      # building the exact source tree identified by RELEASE_TAG. Checked out
+      # unconditionally so release-state and registry verification scripts are
+      # always available, including on re-dispatched tags.
       - name: Checkout release controls
-        if: steps.release_state.outputs.published != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # workflow_dispatch resolves github.sha from the selected default-
@@ -301,6 +282,15 @@ jobs:
           ref: ${{ github.sha }}
           path: release-control
           persist-credentials: false
+
+      - name: Check release state
+        id: release_state
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          REQUIRE_SIGNED_RELEASE: ${{ github.repository == 'Josh-Archer/terraform-provider-seerr' }}
+        shell: bash
+        run: bash release-control/scripts/check-release-state.sh
 
       - name: Checkout tagged source
         if: steps.release_state.outputs.published != 'true'
@@ -416,6 +406,14 @@ jobs:
           if [[ "${indexed}" != "true" ]]; then
             echo "Note: OpenTofu registry indexing is still pending for ${RELEASE_TAG}. It usually finishes within 10-15 minutes."
           fi
+
+      - name: Verify HashiCorp registry indexing
+        if: github.repository == 'Josh-Archer/terraform-provider-seerr'
+        env:
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          TERRAFORM_REGISTRY_TIMEOUT_SECONDS: ${{ steps.release_state.outputs.published == 'true' && '60' || '1200' }}
+        shell: bash
+        run: bash release-control/scripts/verify-terraform-registry.sh
 
       - name: Clean up premature candidate release PRs
         if: steps.release_state.outputs.published != 'true'
