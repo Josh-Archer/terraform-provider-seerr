@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.2](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.5.1...v2.5.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **user_quota:** explain when Seerr ignores quotas for Manage Users/Admin users ([#473](https://github.com/Josh-Archer/terraform-provider-seerr/issues/473)) ([8eadce3](https://github.com/Josh-Archer/terraform-provider-seerr/commit/8eadce3fa3804d5570e59909d43b9a10ce8888e6)), refs [#472](https://github.com/Josh-Archer/terraform-provider-seerr/issues/472)
+* **watchlist:** send resolved title on create so Seerr does not store a blank one ([#477](https://github.com/Josh-Archer/terraform-provider-seerr/issues/477)) ([eaccda6](https://github.com/Josh-Archer/terraform-provider-seerr/commit/eaccda6fb0442d152a3c1ae2589e1470549e94f3)), refs [#476](https://github.com/Josh-Archer/terraform-provider-seerr/issues/476)
+
+
+### Documentation
+
+* say max_retries only retries reads and refresh the roadmap ([#465](https://github.com/Josh-Archer/terraform-provider-seerr/issues/465)) ([705863b](https://github.com/Josh-Archer/terraform-provider-seerr/commit/705863bd4c355d77a55ca9c3c93720bfc110356c))
+
 ## [2.5.1](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.5.0...v2.5.1) (2026-12-28)
 
 
