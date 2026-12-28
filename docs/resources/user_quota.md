@@ -6,6 +6,7 @@ description: |-
   Manage per-user movie and TV request quotas in Seerr via /api/v1/user/{userId}/settings/main.
   Leaving a quota attribute unset (null) sends JSON null to Seerr, which means use the instance-wide global default. Setting a quota limit to 0 means unlimited and bypasses the global default. The global_* computed attributes reflect the instance-wide quota defaults for reference.
   Use seerr_permission_set together with this resource to fully declare a user's access tier (e.g. standard_user vs power_user).
+  ~> Note: Seerr only saves per-user quotas for users without the Manage Users or Admin permission, and never for the account the provider authenticates as. For those users Seerr ignores the quota fields (and does not enforce quotas on them), so apply fails with an error naming the fields that were not saved.
 ---
 
 # seerr_user_quota (Resource)
@@ -15,6 +16,8 @@ Manage per-user movie and TV request quotas in Seerr via `/api/v1/user/{userId}/
 Leaving a quota attribute unset (`null`) sends JSON `null` to Seerr, which means **use the instance-wide global default**. Setting a quota limit to `0` means **unlimited** and bypasses the global default. The `global_*` computed attributes reflect the instance-wide quota defaults for reference.
 
 Use `seerr_permission_set` together with this resource to fully declare a user's access tier (e.g. *standard_user* vs *power_user*).
+
+~> **Note:** Seerr only saves per-user quotas for users **without** the Manage Users or Admin permission, and never for the account the provider authenticates as. For those users Seerr ignores the quota fields (and does not enforce quotas on them), so apply fails with an error naming the fields that were not saved.
 
 ## Example Usage
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -54,7 +55,10 @@ func (r *UserQuotaResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"Setting a quota limit to `0` means **unlimited** and bypasses the global default. " +
 			"The `global_*` computed attributes reflect the instance-wide quota defaults for reference.\n\n" +
 			"Use `seerr_permission_set` together with this resource to fully declare a user's access tier " +
-			"(e.g. *standard_user* vs *power_user*).",
+			"(e.g. *standard_user* vs *power_user*).\n\n" +
+			"~> **Note:** Seerr only saves per-user quotas for users **without** the Manage Users or Admin permission, " +
+			"and never for the account the provider authenticates as. For those users Seerr ignores the quota fields " +
+			"(and does not enforce quotas on them), so apply fails with an error naming the fields that were not saved.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -139,8 +143,13 @@ func (r *UserQuotaResource) Create(ctx context.Context, req resource.CreateReque
 		resp.Diagnostics.AddError("Create Failed", err.Error())
 		return
 	}
+	planned := data
 	if err := r.readQuota(ctx, &data); err != nil {
 		resp.Diagnostics.AddError("Create Failed (read-back)", err.Error())
+		return
+	}
+	if err := checkQuotaApplied(planned, data); err != nil {
+		resp.Diagnostics.AddError("Create Failed", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -185,8 +194,13 @@ func (r *UserQuotaResource) Update(ctx context.Context, req resource.UpdateReque
 		resp.Diagnostics.AddError("Update Failed", err.Error())
 		return
 	}
+	planned := data
 	if err := r.readQuota(ctx, &data); err != nil {
 		resp.Diagnostics.AddError("Update Failed (read-back)", err.Error())
+		return
+	}
+	if err := checkQuotaApplied(planned, data); err != nil {
+		resp.Diagnostics.AddError("Update Failed", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -315,4 +329,43 @@ func applyQuotaResponse(data *UserQuotaModel, body []byte) {
 	} else {
 		data.GlobalTvQuotaDays = types.Int64Null()
 	}
+}
+
+// checkQuotaApplied compares the planned quota fields with what Seerr reports
+// after the write. Seerr's POST /user/{id}/settings/main returns 200 but
+// silently skips the quota fields when the target user has MANAGE_USERS (or
+// ADMIN) or is the requesting user (#472). Without this check the framework
+// reports a generic "Provider produced inconsistent result after apply".
+func checkQuotaApplied(planned, actual UserQuotaModel) error {
+	fields := []struct {
+		name      string
+		want, got types.Int64
+	}{
+		{"movie_quota_limit", planned.MovieQuotaLimit, actual.MovieQuotaLimit},
+		{"movie_quota_days", planned.MovieQuotaDays, actual.MovieQuotaDays},
+		{"tv_quota_limit", planned.TvQuotaLimit, actual.TvQuotaLimit},
+		{"tv_quota_days", planned.TvQuotaDays, actual.TvQuotaDays},
+	}
+	var mismatches []string
+	for _, f := range fields {
+		if f.want.IsUnknown() || f.want.Equal(f.got) {
+			continue
+		}
+		mismatches = append(mismatches, fmt.Sprintf("%s (planned %s, Seerr has %s)", f.name, quotaValueString(f.want), quotaValueString(f.got)))
+	}
+	if len(mismatches) == 0 {
+		return nil
+	}
+	return fmt.Errorf("the Seerr API accepted the request but did not save the quota for user %d: %s. "+
+		"Seerr ignores per-user quotas when the target user has the Manage Users or Admin permission, "+
+		"or is the account the provider authenticates as; such users are not limited by quotas. "+
+		"Remove this seerr_user_quota resource for that user, or remove those permissions first",
+		planned.UserID.ValueInt64(), strings.Join(mismatches, ", "))
+}
+
+func quotaValueString(v types.Int64) string {
+	if v.IsNull() || v.IsUnknown() {
+		return "null (global default)"
+	}
+	return strconv.FormatInt(v.ValueInt64(), 10)
 }
