@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.1](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.5.0...v2.5.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ci:** verify HashiCorp registry indexing and signed release assets ([#481](https://github.com/Josh-Archer/terraform-provider-seerr/issues/481)) ([893dac9](https://github.com/Josh-Archer/terraform-provider-seerr/commit/893dac985b2e88e61b408a23c965a66705dbe85b))
+* **discover_slider:** delete custom sliders on destroy and when removed from config ([#467](https://github.com/Josh-Archer/terraform-provider-seerr/issues/467)) ([d14792a](https://github.com/Josh-Archer/terraform-provider-seerr/commit/d14792a054aa3f8583482ab785997effd7d72459)), refs [#466](https://github.com/Josh-Archer/terraform-provider-seerr/issues/466)
+* **issue_comment:** resolve issue_id on import so it no longer forces replacement ([#469](https://github.com/Josh-Archer/terraform-provider-seerr/issues/469)) ([0e18e9a](https://github.com/Josh-Archer/terraform-provider-seerr/commit/0e18e9ada3e8b131266d3b6d292a7001ebaad5fb)), refs [#468](https://github.com/Josh-Archer/terraform-provider-seerr/issues/468)
+* **override_rule:** join and split languages with | to match Seerr ([#471](https://github.com/Josh-Archer/terraform-provider-seerr/issues/471)) ([b0642af](https://github.com/Josh-Archer/terraform-provider-seerr/commit/b0642af97e523160ee1f4b9701eb40fdaf35ee1b)), refs [#470](https://github.com/Josh-Archer/terraform-provider-seerr/issues/470)
+
+
+### Tests
+
+* **importer:** skip init under dev_overrides and block registry access ([#479](https://github.com/Josh-Archer/terraform-provider-seerr/issues/479)) ([ff6c2c6](https://github.com/Josh-Archer/terraform-provider-seerr/commit/ff6c2c660e1f0e49508a3457c64d9d5d3590c949))
+
 ## [2.5.0](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.4.14...v2.5.0) (2026-12-26)
 
 

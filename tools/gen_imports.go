@@ -24,7 +24,7 @@ var resources = []ResourceImport{
 	{Name: "seerr_emby_library_settings", ExampleID: "emby_library_settings"},
 	{Name: "seerr_emby_settings", ExampleID: "emby"},
 	{Name: "seerr_issue", ExampleID: "1", Hint: "The issue ID."},
-	{Name: "seerr_issue_comment", ExampleID: "1", Hint: "The comment ID."},
+	{Name: "seerr_issue_comment", ExampleID: "1", Hint: "The comment ID. `issue_id` is looked up from the issue list; you can also import as `<issue_id>/<comment_id>`, e.g. `23/101`."},
 	{Name: "seerr_jellyfin_library_settings", ExampleID: "jellyfin_library_settings"},
 	{Name: "seerr_jellyfin_settings", ExampleID: "jellyfin"},
 	{Name: "seerr_job_schedule", ExampleID: "plex-sync", Hint: "The ID of the job, for example: `plex-sync`, `radarr-sync`, etc."},

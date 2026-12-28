@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -45,7 +46,7 @@ func (r *DiscoverSliderResource) Metadata(_ context.Context, req resource.Metada
 
 func (r *DiscoverSliderResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manage discovery sliders in Seerr via `/api/v1/settings/discover`. This is a singleton resource that manages the entire list of sliders to ensure consistent ordering.",
+		MarkdownDescription: "Manage discovery sliders in Seerr via `/api/v1/settings/discover`. This is a singleton resource that manages the entire list of sliders to ensure consistent ordering. Custom sliders removed from `sliders`, and every managed custom slider on destroy, are deleted with `DELETE /api/v1/settings/discover/{id}`. Seerr does not allow built-in sliders to be deleted, so built-in sliders keep their last applied state after they are removed from `sliders` or the resource is destroyed.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -115,7 +116,7 @@ func (r *DiscoverSliderResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	if err := r.updateSliders(ctx, data.Sliders); err != nil {
+	if err := r.updateSliders(ctx, data.Sliders, nil); err != nil {
 		resp.Diagnostics.AddError("Create Failed", err.Error())
 		return
 	}
@@ -158,11 +159,13 @@ func (r *DiscoverSliderResource) readManagedSliders(ctx context.Context, managed
 func (r *DiscoverSliderResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var data DiscoverSliderModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	var prior DiscoverSliderModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	if err := r.updateSliders(ctx, data.Sliders); err != nil {
+	if err := r.updateSliders(ctx, data.Sliders, prior.Sliders); err != nil {
 		resp.Diagnostics.AddError("Update Failed", err.Error())
 		return
 	}
@@ -179,37 +182,37 @@ func (r *DiscoverSliderResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 
+	unlock := r.client.LockEndpoint("/api/v1/settings/discover")
+	defer unlock()
+
 	current, err := r.fetchSliders(ctx)
+	if errors.Is(err, ErrNotFound) {
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Delete Failed", err.Error())
 		return
 	}
 
-	remaining := make([]DiscoverSliderItemModel, 0, len(current))
-	matchedAny := false
-	for _, slider := range current {
-		if matchesAnyManagedSlider(slider, state.Sliders) {
-			matchedAny = true
-			continue
+	// POST /api/v1/settings/discover only upserts and reorders; leaving a
+	// slider out of the payload does not remove it. Custom sliders must be
+	// deleted one by one. Seerr refuses to delete built-in sliders.
+	for _, slider := range filterManagedSliders(current, state.Sliders) {
+		if err := r.deleteCustomSlider(ctx, slider); err != nil {
+			resp.Diagnostics.AddError("Delete Failed", err.Error())
+			return
 		}
-		remaining = append(remaining, slider)
-	}
-
-	if !matchedAny {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	if err := r.replaceSliders(ctx, remaining); err != nil {
-		resp.Diagnostics.AddError("Delete Failed", err.Error())
-		return
 	}
 }
 
 func (r *DiscoverSliderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
-func (r *DiscoverSliderResource) updateSliders(ctx context.Context, sliders []DiscoverSliderItemModel) error {
+
+// updateSliders writes the desired managed sliders. prior is the previously
+// managed list (nil on create); custom sliders that were managed before but
+// are no longer desired are deleted, because the bulk POST cannot remove them.
+func (r *DiscoverSliderResource) updateSliders(ctx context.Context, sliders, prior []DiscoverSliderItemModel) error {
 	unlock := r.client.LockEndpoint("/api/v1/settings/discover")
 	defer unlock()
 
@@ -220,8 +223,23 @@ func (r *DiscoverSliderResource) updateSliders(ctx context.Context, sliders []Di
 
 	resolved := resolveSliderIDs(current, sliders)
 	managedKeys := make([]sliderKey, 0, len(resolved))
+	keptIDs := make(map[int64]bool, len(resolved))
 	for _, slider := range resolved {
 		managedKeys = append(managedKeys, sliderIdentity(slider))
+		if !slider.ID.IsNull() && !slider.ID.IsUnknown() {
+			keptIDs[slider.ID.ValueInt64()] = true
+		}
+	}
+
+	removedIDs := make(map[int64]bool)
+	for _, slider := range filterManagedSliders(current, prior) {
+		if slider.ID.IsNull() || slider.ID.IsUnknown() || slider.IsBuiltIn.ValueBool() || keptIDs[slider.ID.ValueInt64()] {
+			continue
+		}
+		if err := r.deleteCustomSlider(ctx, slider); err != nil {
+			return err
+		}
+		removedIDs[slider.ID.ValueInt64()] = true
 	}
 
 	payload := make([]DiscoverSliderItemModel, 0, len(resolved)+len(current))
@@ -230,10 +248,30 @@ func (r *DiscoverSliderResource) updateSliders(ctx context.Context, sliders []Di
 		if slices.Contains(managedKeys, sliderIdentity(slider)) {
 			continue
 		}
+		if !slider.ID.IsNull() && !slider.ID.IsUnknown() && removedIDs[slider.ID.ValueInt64()] {
+			continue
+		}
 		payload = append(payload, slider)
 	}
 
 	return r.replaceSliders(ctx, payload)
+}
+
+// deleteCustomSlider removes a non-built-in slider. Built-in sliders and
+// sliders without a known ID are skipped; a 404 means it is already gone.
+func (r *DiscoverSliderResource) deleteCustomSlider(ctx context.Context, slider DiscoverSliderItemModel) error {
+	if slider.ID.IsNull() || slider.ID.IsUnknown() || slider.IsBuiltIn.ValueBool() {
+		return nil
+	}
+	id := slider.ID.ValueInt64()
+	res, err := r.client.Request(ctx, "DELETE", fmt.Sprintf("/api/v1/settings/discover/%d", id), "", nil)
+	if err != nil {
+		return fmt.Errorf("delete discover slider %d: %w", id, err)
+	}
+	if res.StatusCode == 404 || StatusIsOK(res.StatusCode) {
+		return nil
+	}
+	return fmt.Errorf("delete discover slider %d: status %d: %s", id, res.StatusCode, string(res.Body))
 }
 
 func (r *DiscoverSliderResource) replaceSliders(ctx context.Context, sliders []DiscoverSliderItemModel) error {
@@ -384,15 +422,6 @@ func filterManagedSliders(current, managed []DiscoverSliderItemModel) []Discover
 	}
 
 	return filtered
-}
-
-func matchesAnyManagedSlider(slider DiscoverSliderItemModel, managed []DiscoverSliderItemModel) bool {
-	for _, target := range managed {
-		if slidersMatch(slider, target) {
-			return true
-		}
-	}
-	return false
 }
 
 func (r *DiscoverSliderResource) toInt64(v any) types.Int64 {
