@@ -3,12 +3,12 @@
 page_title: "seerr_discover_slider Resource - seerr"
 subcategory: ""
 description: |-
-  Manage discovery sliders in Seerr via /api/v1/settings/discover. This is a singleton resource that manages the entire list of sliders to ensure consistent ordering.
+  Manage discovery sliders in Seerr via /api/v1/settings/discover. This is a singleton resource that manages the entire list of sliders to ensure consistent ordering. Custom sliders removed from sliders, and every managed custom slider on destroy, are deleted with DELETE /api/v1/settings/discover/{id}. Seerr does not allow built-in sliders to be deleted, so built-in sliders keep their last applied state after they are removed from sliders or the resource is destroyed.
 ---
 
 # seerr_discover_slider (Resource)
 
-Manage discovery sliders in Seerr via `/api/v1/settings/discover`. This is a singleton resource that manages the entire list of sliders to ensure consistent ordering.
+Manage discovery sliders in Seerr via `/api/v1/settings/discover`. This is a singleton resource that manages the entire list of sliders to ensure consistent ordering. Custom sliders removed from `sliders`, and every managed custom slider on destroy, are deleted with `DELETE /api/v1/settings/discover/{id}`. Seerr does not allow built-in sliders to be deleted, so built-in sliders keep their last applied state after they are removed from `sliders` or the resource is destroyed.
 
 
 
