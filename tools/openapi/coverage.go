@@ -190,8 +190,8 @@ func DefaultRules() []PathRule {
 		{PathPattern: "/person/{personId}/combined_credits", Classification: ClassIntentionallyOutOfScope, Notes: "TMDB person credits query"},
 
 		// Additional Seerr API endpoints
-		{PathPattern: "/media", Classification: ClassCovered, MappedResource: "seerr_media", Notes: "Media list data source"},
-		{PathPattern: "/media/{mediaId}", Classification: ClassCovered, MappedResource: "seerr_media_item", Notes: "Media item data source"},
+		{PathPattern: "/media", Classification: ClassCovered, MappedResource: "seerr_media", Notes: "Media list data source; seerr_media_item and seerr_media_status reads page through it"},
+		{PathPattern: "/media/{mediaId}", Classification: ClassIntentionallyOutOfScope, Notes: "Media item deletion (Seerr has no single-item GET; seerr_media_item reads through /media)"},
 		{PathPattern: "/media/{mediaId}/file", Classification: ClassIntentionallyOutOfScope, Notes: "Media file info"},
 		{PathPattern: "/media/{mediaId}/watch_data", Classification: ClassIntentionallyOutOfScope, Notes: "Media watch stats query"},
 		{PathPattern: "/media/{mediaId}/{status}", Classification: ClassCovered, MappedResource: "seerr_media_status", Notes: "Media availability status action resource"},
@@ -224,6 +224,7 @@ func DefaultRules() []PathRule {
 		{PathPattern: "/user/{userId}/settings/linked-accounts/jellyfin/quickconnect", Classification: ClassIntentionallyOutOfScope, Notes: "Jellyfin QuickConnect linking"},
 		{PathPattern: "/user/{userId}/settings/linked-accounts/plex", Classification: ClassCovered, MappedResource: "seerr_user", Notes: "Plex account linking on user resource"},
 		{PathPattern: "/user/{userId}/settings/notifications", Classification: ClassCovered, MappedResource: "seerr_user_notification_settings", Notes: "User notification settings resource & data source"},
+		{PathPattern: "/user/{userId}/settings/notifications/pushover/sounds", Classification: ClassCovered, MappedResource: "seerr_pushover_sounds", Notes: "Pushover notification sounds data source (user_id)"},
 		{PathPattern: "/user/{userId}/watch_data", Classification: ClassIntentionallyOutOfScope, Notes: "Per-user watch data query"},
 
 		// Additional Blocklist / Override Rule / Discover / Issue / Media endpoints
