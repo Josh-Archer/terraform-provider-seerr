@@ -58,11 +58,20 @@ func overrideRuleResourceSchema() map[string]rschema.Attribute {
 				stringplanmodifier.UseStateForUnknown(),
 			},
 		},
-		"users":             rschema.StringAttribute{Optional: true, Computed: true},
-		"genre":             rschema.StringAttribute{Optional: true, Computed: true},
-		"genres":            rschema.ListAttribute{Optional: true, Computed: true, ElementType: types.Int64Type},
-		"language":          rschema.StringAttribute{Optional: true, Computed: true},
-		"languages":         rschema.ListAttribute{Optional: true, Computed: true, ElementType: types.StringType},
+		"users":  rschema.StringAttribute{Optional: true, Computed: true},
+		"genre":  rschema.StringAttribute{Optional: true, Computed: true},
+		"genres": rschema.ListAttribute{Optional: true, Computed: true, ElementType: types.Int64Type},
+		"language": rschema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Raw Seerr language filter: ISO 639-1 codes separated by `|` (for example `en|ja`), matched against the TMDB original language. Prefer `languages`.",
+		},
+		"languages": rschema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			MarkdownDescription: "ISO 639-1 language codes to match against the TMDB original language. Sent to Seerr joined with `|`, the separator Seerr's override rule matcher splits on.",
+		},
 		"original_language": rschema.StringAttribute{Optional: true, Computed: true},
 		"keywords":          rschema.StringAttribute{Optional: true, Computed: true},
 		"profile_id":        rschema.Int64Attribute{Optional: true, Computed: true},
@@ -293,7 +302,7 @@ func buildOverrideRulePayload(data *OverrideRuleModel) map[string]any {
 		_ = data.Languages.ElementsAs(context.Background(), &lList, false)
 		if len(lList) > 0 {
 			if data.Language.IsNull() || data.Language.IsUnknown() {
-				payload["language"] = strings.Join(lList, ",")
+				payload["language"] = strings.Join(lList, overrideRuleLanguageSeparator)
 			}
 			payload["languages"] = lList
 		}
@@ -355,6 +364,30 @@ func parseIntListFromStringOrSlice(v any) types.List {
 	}
 	res, _ := types.ListValueFrom(context.Background(), types.Int64Type, elems)
 	return res
+}
+
+// overrideRuleLanguageSeparator is the separator Seerr uses for the override
+// rule language column. Unlike users, genre, keywords and tags (comma
+// separated), Seerr's override rule matcher splits language on "|"
+// (server/lib/overrideRules.ts) and the Seerr UI saves multi-language rules as
+// "en|ja".
+const overrideRuleLanguageSeparator = "|"
+
+// parseOverrideRuleLanguages splits a Seerr override rule language value on
+// "|" only. A legacy value written with commas (for example "en,ja") is kept
+// as a single element so it diffs against a configured list and the next apply
+// rewrites it with the separator Seerr actually matches on.
+func parseOverrideRuleLanguages(v any) types.List {
+	if raw, ok := v.(string); ok {
+		var langs []string
+		for _, p := range strings.Split(raw, overrideRuleLanguageSeparator) {
+			if p = strings.TrimSpace(p); p != "" {
+				langs = append(langs, p)
+			}
+		}
+		return parseStringListFromStringOrSlice(langs)
+	}
+	return parseStringListFromStringOrSlice(v)
 }
 
 func parseStringListFromStringOrSlice(v any) types.List {
@@ -443,13 +476,13 @@ func applyOverrideRuleMap(data *OverrideRuleModel, decoded map[string]any) error
 	}
 	if v, ok := stringValueFromAny(decoded["language"]); ok {
 		data.Language = types.StringValue(v)
-		data.Languages = parseStringListFromStringOrSlice(v)
+		data.Languages = parseOverrideRuleLanguages(v)
 	} else if lRaw := decoded["languages"]; lRaw != nil {
-		data.Languages = parseStringListFromStringOrSlice(lRaw)
+		data.Languages = parseOverrideRuleLanguages(lRaw)
 		if !data.Languages.IsNull() {
 			var lList []string
 			_ = data.Languages.ElementsAs(context.Background(), &lList, false)
-			data.Language = types.StringValue(strings.Join(lList, ","))
+			data.Language = types.StringValue(strings.Join(lList, overrideRuleLanguageSeparator))
 		}
 	}
 	if v, ok := stringValueFromAny(decoded["originalLanguage"]); ok {
