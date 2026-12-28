@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -169,7 +170,57 @@ func (r *IssueCommentResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
+	// GET /api/v1/issueComment/{id} does not include the parent issue (the
+	// relation is not eager upstream), so after a plain-ID import issue_id is
+	// still unknown. Resolve it from the issue list, which embeds comments,
+	// otherwise the RequiresReplace on issue_id would force a destroy/recreate.
+	if data.IssueID.IsNull() || data.IssueID.IsUnknown() {
+		issueID, found, err := r.findIssueIDForComment(ctx, data.ID.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddError("Read Issue Comment Failed", fmt.Sprintf("could not determine issue_id for comment %s: %s", data.ID.ValueString(), err))
+			return
+		}
+		if !found {
+			resp.Diagnostics.AddError(
+				"Read Issue Comment Failed",
+				fmt.Sprintf("could not determine issue_id for comment %s: no issue lists it. Import with \"<issue_id>/<comment_id>\" instead.", data.ID.ValueString()),
+			)
+			return
+		}
+		data.IssueID = types.Int64Value(issueID)
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+// findIssueIDForComment pages through /api/v1/issue (every issue eager-loads
+// its comments) and returns the ID of the issue that owns commentID.
+func (r *IssueCommentResource) findIssueIDForComment(ctx context.Context, commentID string) (int64, bool, error) {
+	want, err := requireInt64ID(commentID)
+	if err != nil {
+		return 0, false, err
+	}
+	issues, err := fetchAllPaginatedResults(ctx, r.client, "/api/v1/issue", defaultPaginationPageSize)
+	if err != nil {
+		return 0, false, err
+	}
+	for _, issue := range issues {
+		comments, _ := issue["comments"].([]any)
+		for _, raw := range comments {
+			comment, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if id, ok := int64ValueFromAny(comment["id"]); ok && id == want {
+				issueID, ok := int64ValueFromAny(issue["id"])
+				if !ok {
+					return 0, false, fmt.Errorf("issue owning comment %d has no usable id", want)
+				}
+				return issueID, true, nil
+			}
+		}
+	}
+	return 0, false, nil
 }
 
 func (r *IssueCommentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -226,8 +277,28 @@ func (r *IssueCommentResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 }
 
+// ImportState accepts either "<comment_id>" (issue_id is looked up on Read)
+// or "<issue_id>/<comment_id>".
 func (r *IssueCommentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	issuePart, commentPart, composite := strings.Cut(strings.TrimSpace(req.ID), "/")
+	if !composite {
+		commentID, err := parseIssueCommentImportID(issuePart)
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid Import ID", fmt.Sprintf("expected \"<comment_id>\" or \"<issue_id>/<comment_id>\", got %q", req.ID))
+			return
+		}
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), strconv.FormatInt(commentID, 10))...)
+		return
+	}
+
+	issueID, issueErr := parseIssueCommentImportID(issuePart)
+	commentID, commentErr := parseIssueCommentImportID(commentPart)
+	if issueErr != nil || commentErr != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", fmt.Sprintf("expected \"<comment_id>\" or \"<issue_id>/<comment_id>\", got %q", req.ID))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), strconv.FormatInt(commentID, 10))...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("issue_id"), issueID)...)
 }
 
 func (r *IssueCommentResource) readCommentDetails(ctx context.Context, data *IssueCommentModel) error {
@@ -281,4 +352,12 @@ func (r *IssueCommentResource) readCommentDetails(ctx context.Context, data *Iss
 	}
 
 	return nil
+}
+
+func parseIssueCommentImportID(raw string) (int64, error) {
+	v, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || v <= 0 {
+		return 0, fmt.Errorf("invalid id %q", raw)
+	}
+	return v, nil
 }
