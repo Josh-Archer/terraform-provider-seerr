@@ -109,7 +109,7 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 60
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -213,7 +213,7 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: 30
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -310,6 +310,23 @@ jobs:
           path: test-artifacts/
           if-no-files-found: ignore
           retention-days: 7
+
+  compatibility-coverage:
+    name: Compatibility Matrix Coverage
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
+    needs: [tofu-test-stable, terraform-test-stable]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Report matrix results
+        env:
+          TOFU_RESULT: ${{ needs.tofu-test-stable.result }}
+          TERRAFORM_RESULT: ${{ needs.terraform-test-stable.result }}
+        run: |
+          printf 'OpenTofu compatibility: %s\nTerraform compatibility: %s\n' \
+            "$TOFU_RESULT" "$TERRAFORM_RESULT" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$TOFU_RESULT" = success && test "$TERRAFORM_RESULT" = success
 
   # Candidate provider comes from the local build (filesystem mirror).
   # The upgrade step installs only the previous published release.
