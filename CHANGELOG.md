@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.3](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.5.2...v2.5.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* **job-schedule:** preserve original schedule when creation read-back fails ([#492](https://github.com/Josh-Archer/terraform-provider-seerr/issues/492)) ([d3c4a28](https://github.com/Josh-Archer/terraform-provider-seerr/commit/d3c4a28020ef3651f6d191c58b7a47750e1eedde))
+
 ## [2.5.2](https://github.com/Josh-Archer/terraform-provider-seerr/compare/v2.5.1...v2.5.2) (2026-12-28)
 
 
