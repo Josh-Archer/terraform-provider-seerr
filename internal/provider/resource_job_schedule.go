@@ -119,6 +119,16 @@ func (r *JobScheduleResource) Create(ctx context.Context, req resource.CreateReq
 
 	if err := r.refreshJobSchedule(ctx, &data); err != nil {
 		resp.Diagnostics.AddError("Create Failed", err.Error())
+		// The schedule has already changed in Seerr. Save the original schedule
+		// so Terraform can still restore it when the resource is destroyed or
+		// replaced.
+		partial := JobScheduleModel{
+			ID:               types.StringValue(jobID),
+			JobID:            data.JobID,
+			Schedule:         types.StringValue(schedule),
+			PreviousSchedule: types.StringValue(previousSchedule),
+		}
+		resp.Diagnostics.Append(resp.State.Set(ctx, &partial)...)
 		return
 	}
 
